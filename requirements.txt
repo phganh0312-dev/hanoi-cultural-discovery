@@ -3,3 +3,9 @@ uvicorn
 mysql-connector-python
 python-dotenv
 pydantic
+argon2-cffi
+PyJWT
+python-multipart
+Pillow
+pillow-heif>=0.18.0
+openai>=1.0.0

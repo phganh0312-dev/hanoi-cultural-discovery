@@ -1,0 +1,52 @@
+.mint-blob {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  transform-origin: center;
+}
+
+.mint-blob__idle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mint-blob--animated .mint-blob__idle {
+  animation: mint-blob-bob 4.8s ease-in-out infinite;
+}
+
+.mint-blob--animated .mint-blob__eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mint-blob-blink 6.2s ease-in-out infinite;
+}
+
+.mint-blob--animated .mint-blob__eye--second {
+  animation-delay: 90ms;
+}
+
+.dino-avatar-button .mint-blob {
+  transition: transform 160ms ease-out;
+}
+
+.dino-avatar-button:active .mint-blob {
+  transform: rotate(-3deg);
+}
+
+@keyframes mint-blob-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.3px); }
+}
+
+@keyframes mint-blob-blink {
+  0%, 47%, 51%, 100% { transform: scaleY(1); }
+  48.5%, 49.5% { transform: scaleY(0.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mint-blob--animated .mint-blob__idle,
+  .mint-blob--animated .mint-blob__eye,
+  .dino-avatar-button .mint-blob {
+    animation: none;
+    transition: none;
+  }
+}

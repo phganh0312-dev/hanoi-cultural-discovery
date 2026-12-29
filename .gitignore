@@ -1,4 +1,13 @@
 .env
+.env*
+!.env.example
+.env.local
+.env.production
+.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
 .venv/
 venv/
 __pycache__/
@@ -10,3 +19,5 @@ __pycache__/
 ~$*
 .pytest_cache/
 .coverage
+app/uploads/*
+!app/uploads/.gitkeep

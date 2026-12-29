@@ -2,7 +2,7 @@
 
 Hanoi Cultural Map là ứng dụng giúp người dùng tìm kiếm và khám phá các địa
 điểm giao lưu văn hóa tại Hà Nội. Ứng dụng kết nối với cơ sở dữ liệu MySQL
-`do_an_1` hiện có; mã nguồn không tạo, sửa hoặc xóa bảng hay dữ liệu.
+`do_an_1`; migration tài khoản chỉ bổ sung bảng `User` và `Auth_session`.
 
 ## Công nghệ
 
@@ -10,6 +10,7 @@ Hanoi Cultural Map là ứng dụng giúp người dùng tìm kiếm và khám p
 - FastAPI và Uvicorn
 - MySQL và MySQL Connector/Python
 - python-dotenv
+- Argon2 và PyJWT
 
 ## Cấu trúc thư mục
 
@@ -46,8 +47,13 @@ Yêu cầu Python 3.10 trở lên và một máy chủ MySQL đã có cơ sở d
    pip install -r requirements.txt
    ```
 
-3. Sao chép `.env.example` thành `.env`, sau đó cập nhật thông tin kết nối
-   MySQL trên máy của bạn. Không chia sẻ hoặc commit `.env`.
+3. Tạo `.env` với `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` và `DB_NAME`
+   cho MySQL trên máy của bạn. Không chia sẻ hoặc commit `.env`.
+4. Cấu hình `JWT_SECRET_KEY` dài tối thiểu 32 byte và chạy migration tài khoản
+   trong `scripts/001_auth_tables.sql`. Xem [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md)
+   để biết cấu hình cookie và collection Postman.
+5. Để nhật ký lưu nhiều ảnh, chạy `scripts/008_personal_diary_images.sql` sau
+   `scripts/006_personal_memories.sql` trên database đang dùng.
 
 ## Chạy ứng dụng
 

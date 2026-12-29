@@ -1,0 +1,205 @@
+{
+  "info": {
+    "_postman_id": "ec7916cb-1982-4d5e-a72a-f6b28dd53f62",
+    "name": "Hanoi Cultural Discovery - Authentication",
+    "description": "Registration, validation, cookie login, current-account, logout, and role-escalation checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "testUsername", "value": "" },
+    { "key": "testPassword", "value": "<SET_TEST_PASSWORD>" }
+  ],
+  "item": [
+    {
+      "name": "01 Register",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["const username = pm.variables.get('testUsername') || ('postman_' + Date.now());", "pm.collectionVariables.set('testUsername', username);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('register returns 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('new account is a regular user', () => pm.expect(body.user.role).to.eql('user'));",
+              "pm.test('password hash is never returned', () => pm.expect(JSON.stringify(body).toLowerCase()).not.to.include('password_hash'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"display_name\": \"Postman Tester\",\n  \"password\": \"{{testPassword}}\",\n  \"confirm_password\": \"{{testPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "02 Duplicate username is rejected",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('duplicate username returns 409', () => pm.response.to.have.status(409));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"display_name\": \"Duplicate\",\n  \"password\": \"{{testPassword}}\",\n  \"confirm_password\": \"{{testPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "03 Password confirmation is checked",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [            "pm.test('mismatched passwords return 422', () => pm.response.to.have.status(422));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"mismatch_{{$timestamp}}\",\n  \"password\": \"{{testPassword}}\",\n  \"confirm_password\": \"{{testPassword}}-Mismatch\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "04 Client cannot assign admin role",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('role escalation is rejected', () => pm.response.to.have.status(422));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"role_{{$timestamp}}\",\n  \"password\": \"{{testPassword}}\",\n  \"confirm_password\": \"{{testPassword}}\",\n  \"role\": \"admin\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "05 Incorrect password is rejected",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('bad credentials return 401', () => pm.response.to.have.status(401));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"{{testPassword}}-Wrong\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "06 Login sets HttpOnly cookie",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('login succeeds', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('login response has account role', () => pm.expect(body.user.role).to.eql('user'));",
+              "pm.test('JWT is not returned in JSON', () => pm.expect(body).not.to.have.property('access_token'));",
+              "pm.test('cookie is HttpOnly', () => pm.expect(pm.response.headers.get('Set-Cookie').toLowerCase()).to.include('httponly'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"{{testPassword}}\",\n  \"remember_me\": true\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "07 Current account",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('authenticated account returns 200', () => pm.response.to.have.status(200));",
+              "pm.test('current account is the registered user', () => pm.expect(pm.response.json().username).to.eql(pm.collectionVariables.get('testUsername')));",
+              "pm.test('current account omits password hash', () => pm.expect(pm.response.json()).not.to.have.property('password_hash'));"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+    },
+    {
+      "name": "08 Logout revokes cookie session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('logout succeeds', () => pm.response.to.have.status(200));",
+              "pm.test('logout clears the cookie', () => pm.expect(pm.response.headers.get('Set-Cookie').toLowerCase()).to.include('max-age=0'));"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" }
+    },
+    {
+      "name": "09 Current account requires an active session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('revoked session returns 401', () => pm.response.to.have.status(401));"]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+    }
+  ]
+}
