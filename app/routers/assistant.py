@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -20,11 +21,10 @@ from app.services.assistant_search import (
     criteria_summary,
     diversify_place_candidates,
     fetch_place_by_id,
-    fetch_place_name_index,
     fetch_place_rows,
     fetch_places_by_ids,
     fetch_event_context,
-    fetch_search_catalogue,
+    fetch_search_reference_data,
     followup_requires_reference,
     find_place_mentions,
     has_broad_discovery_intent,
@@ -336,8 +336,7 @@ def fetch_place_context(
     try:
         connection = get_connection()
         cursor = connection.cursor(dictionary=True)
-        tags, categories, wards = fetch_search_catalogue(cursor)
-        name_index = fetch_place_name_index(cursor)
+        tags, categories, wards, name_index = fetch_search_reference_data(cursor)
         history_rows = [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in history]
         followup = is_followup_message(message)
         previous_user_text = latest_user_message(history_rows) if followup else None
@@ -884,17 +883,17 @@ async def chat_with_companion(
 ) -> AssistantChatResponse:
     personal_context: list[dict[str, Any]] = []
     if request.allow_personal_context:
-        current_user = get_current_user(auth_token)
-        personal_context = fetch_personal_journal_context(int(current_user["user_id"]))
-    context = (
-        fetch_place_context(
-            request.message,
-            request.selected_place_id,
-            request.history,
-            personal_context=personal_context,
+        current_user = await asyncio.to_thread(get_current_user, auth_token)
+        personal_context = await asyncio.to_thread(
+            fetch_personal_journal_context,
+            int(current_user["user_id"]),
         )
-        if personal_context
-        else fetch_place_context(request.message, request.selected_place_id, request.history)
+    context = await asyncio.to_thread(
+        fetch_place_context,
+        request.message,
+        request.selected_place_id,
+        request.history,
+        personal_context=personal_context,
     )
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
@@ -916,7 +915,8 @@ async def chat_with_companion(
             personal_context,
         )
         if semantic_hints is not None:
-            context = fetch_place_context(
+            context = await asyncio.to_thread(
+                fetch_place_context,
                 request.message,
                 request.selected_place_id,
                 request.history,

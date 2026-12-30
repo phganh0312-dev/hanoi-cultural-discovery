@@ -21,6 +21,7 @@ from app.schemas.admin import (
     TagUpdate,
 )
 from app.services.image_upload import ImageUploadError, MEDIA_DIRECTORY, MAX_IMAGE_BYTES, store_image
+from app.services.assistant_search import invalidate_search_reference_cache
 from app.security import get_current_user, require_admin
 
 logger = logging.getLogger(__name__)
@@ -254,6 +255,8 @@ def update_account_status(
 def list_entity_data(
     entity: AdminEntity,
     q: str = Query(default="", max_length=255),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
     config = ENTITY_CONFIG[entity]
     connection = None
@@ -263,9 +266,19 @@ def list_entity_data(
         cursor = connection.cursor(dictionary=True)
         where = " WHERE " + config["search_column"] + " LIKE %s" if q.strip() else ""
         params = (f"%{q.strip()}%",) if q.strip() else ()
-        cursor.execute(config["select"] + where + " ORDER BY " + config["order_by"], params)
+        cursor.execute(
+            f"SELECT COUNT(*) AS total FROM ({config['select']}{where}) AS matching_records",
+            params,
+        )
+        count_row = fetchone_dict(cursor)
+        if count_row is None:
+            raise RuntimeError("Admin record count query returned no row.")
+        cursor.execute(
+            config["select"] + where + " ORDER BY " + config["order_by"] + " LIMIT %s OFFSET %s",
+            (*params, limit, offset),
+        )
         records = cursor.fetchall()
-        return {"total": len(records), "data": records}
+        return {"total": int(count_row["total"]), "limit": limit, "offset": offset, "data": records}
     except (ConnectionError, MySQLError) as exc:
         raise database_http_error(exc, "tải dữ liệu quản trị") from exc
     finally:
@@ -288,6 +301,7 @@ def insert_entity(entity: str, values: dict[str, Any]) -> dict[str, str]:
         cursor = connection.cursor()
         cursor.execute(f"INSERT INTO `{config['table']}` ({columns}) VALUES ({placeholders})", params)
         connection.commit()
+        invalidate_search_reference_cache()
         return {"message": "Đã thêm dữ liệu.", "id": record_id}
     except (ConnectionError, MySQLError) as exc:
         if connection is not None:
@@ -316,6 +330,7 @@ def update_entity(entity: str, record_id: str, values: dict[str, Any]) -> dict[s
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu.")
         connection.commit()
+        invalidate_search_reference_cache()
         return {"message": "Đã cập nhật dữ liệu."}
     except HTTPException:
         if connection is not None:
@@ -349,6 +364,7 @@ def delete_entity(entity: str, record_id: str) -> dict[str, str]:
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu.")
         connection.commit()
+        invalidate_search_reference_cache()
         return {"message": "Đã xóa dữ liệu."}
     except HTTPException:
         if connection is not None:

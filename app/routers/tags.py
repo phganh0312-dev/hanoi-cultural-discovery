@@ -40,6 +40,12 @@ def get_tags():
             "data": tags
         }
 
+    except ConnectionError as exc:
+        logger.exception("Database unavailable while retrieving tags")
+        raise HTTPException(
+            status_code=503,
+            detail="Không thể lấy danh sách đặc điểm lúc này."
+        ) from exc
     except Exception:
         logger.exception("Error while retrieving tags")
         raise HTTPException(
@@ -51,5 +57,5 @@ def get_tags():
         if cursor is not None:
             cursor.close()
 
-        if connection is not None and connection.is_connected():
+        if connection is not None:
             connection.close()

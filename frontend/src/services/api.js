@@ -53,6 +53,8 @@ export async function getPlaces(filters = {}, options = {}) {
   if (filters.categoryId) query.set('category_id', filters.categoryId)
   if (filters.ward) query.set('ward', filters.ward)
   if (filters.tagId) query.set('tag_id', filters.tagId)
+  if (options.limit != null) query.set('limit', String(options.limit))
+  if (options.offset != null) query.set('offset', String(options.offset))
 
   const queryString = query.toString()
   const result = await request(`/places/${queryString ? `?${queryString}` : ''}`, options)
@@ -75,7 +77,10 @@ export async function getPlaceTags(placeId, options = {}) {
 }
 
 export async function getEvents(options = {}) {
-  const result = await request('/events/', options)
+  const query = new URLSearchParams()
+  if (options.limit != null) query.set('limit', String(options.limit))
+  if (options.offset != null) query.set('offset', String(options.offset))
+  const result = await request(`/events/${query.size ? `?${query}` : ''}`, options)
   return result.data
 }
 
@@ -116,7 +121,11 @@ export function removeFavorite(placeId) {
 }
 
 export function getPlaceReviews(placeId, options = {}) {
-  return request(`/places/${encodeURIComponent(placeId)}/reviews`, options)
+  const query = new URLSearchParams()
+  if (options.limit != null) query.set('limit', String(options.limit))
+  if (options.offset != null) query.set('offset', String(options.offset))
+  const path = `/places/${encodeURIComponent(placeId)}/reviews${query.size ? `?${query}` : ''}`
+  return request(path, options)
 }
 
 export function getMyPlaceReview(placeId, options = {}) {
@@ -197,7 +206,10 @@ export function removeProfileAvatar() {
 }
 
 export function getPersonalPlaces(options = {}) {
-  return request('/auth/memories/places', options)
+  const query = new URLSearchParams()
+  if (options.limit != null) query.set('limit', String(options.limit))
+  if (options.offset != null) query.set('offset', String(options.offset))
+  return request(`/auth/memories/places${query.size ? `?${query}` : ''}`, options)
 }
 
 export function createPersonalPlace(formData) {
@@ -216,7 +228,10 @@ export function deletePersonalPlace(placeId) {
 }
 
 export function getDiaryEntries(options = {}) {
-  return request('/auth/memories/diary', options)
+  const query = new URLSearchParams()
+  if (options.limit != null) query.set('limit', String(options.limit))
+  if (options.offset != null) query.set('offset', String(options.offset))
+  return request(`/auth/memories/diary${query.size ? `?${query}` : ''}`, options)
 }
 
 export function createDiaryEntry(formData) {

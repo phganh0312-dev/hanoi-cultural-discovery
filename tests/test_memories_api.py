@@ -72,7 +72,10 @@ def test_memories_http_endpoints_require_login():
 
 
 def test_personal_place_list_is_scoped_to_current_user(monkeypatch):
-    cursor = FakeCursor(fetchall_values=[[{"personal_place_id": 2, "name": "Góc quen"}]])
+    cursor = FakeCursor(
+        fetchone_values=[{"total": 1}],
+        fetchall_values=[[{"personal_place_id": 2, "name": "Góc quen"}]],
+    )
     client, _ = logged_in_client(monkeypatch, cursor)
     try:
         response = client.get("/auth/memories/places")

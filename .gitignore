@@ -1,23 +1,47 @@
+# Local environment and secrets
 .env
-.env*
+.env.*
 !.env.example
-.env.local
-.env.production
-.env.*.local
 *.pem
 *.key
 *.p12
 *.pfx
+
+# Python
 .venv/
 venv/
 __pycache__/
 *.py[cod]
-.idea/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+
+# Node and build output
+node_modules/
+dist/
+dist-ssr/
+
+# Logs and temporary files
 *.log
 *.tmp
 *.temp
 ~$*
-.pytest_cache/
-.coverage
+
+# Local uploaded or personal content
 app/uploads/*
 !app/uploads/.gitkeep
+app/private-memory-images/
+
+# Generated local review and system-test captures
+/artifacts/
+/assistant_test_artifacts/
+
+# Editors
+.idea/
+
+# Compressed database exports and backups
+*.sql.gz
+*.dump
+*.bak
+*.backup

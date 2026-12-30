@@ -4,7 +4,7 @@ import re
 from datetime import date
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from mysql.connector import Error as MySQLError
 from pydantic import ValidationError
@@ -212,16 +212,36 @@ def fetch_diary_for_personal_place(cursor: Any, user_id: int, personal_place_id:
 
 
 @router.get("/places")
-def list_personal_places(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def list_personal_places(
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     connection = cursor = None
     try:
         connection = get_connection()
         cursor = connection.cursor(dictionary=True)
         cursor.execute(
-            f"SELECT {PERSONAL_PLACE_FIELDS} FROM Personal_place WHERE User_id = %s ORDER BY Created_at DESC, Personal_place_id DESC",
+            "SELECT COUNT(*) AS total FROM Personal_place WHERE User_id = %s",
             (current_user["user_id"],),
         )
-        return {"data": fetchall_dict(cursor)}
+        count_row = fetchone_dict(cursor)
+        if count_row is None:
+            raise RuntimeError("Personal place count query returned no row.")
+        cursor.execute(
+            f"""SELECT {PERSONAL_PLACE_FIELDS}
+                FROM Personal_place
+                WHERE User_id = %s
+                ORDER BY Created_at DESC, Personal_place_id DESC
+                LIMIT %s OFFSET %s""",
+            (current_user["user_id"], limit, offset),
+        )
+        return {
+            "total": int(count_row["total"]),
+            "limit": limit,
+            "offset": offset,
+            "data": fetchall_dict(cursor),
+        }
     except (ConnectionError, MySQLError) as exc:
         logger.exception("Unable to list personal places")
         raise HTTPException(status_code=503, detail="Không thể tải bản đồ cá nhân lúc này.") from exc
@@ -418,11 +438,22 @@ def delete_personal_place(
 
 
 @router.get("/diary")
-def list_diary_entries(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def list_diary_entries(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     connection = cursor = None
     try:
         connection = get_connection()
         cursor = connection.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT COUNT(*) AS total FROM Personal_diary_entry WHERE User_id = %s",
+            (current_user["user_id"],),
+        )
+        count_row = fetchone_dict(cursor)
+        if count_row is None:
+            raise RuntimeError("Diary entry count query returned no row.")
         cursor.execute(
             f"""SELECT {DIARY_FIELDS}
                 FROM Personal_diary_entry AS d
@@ -430,10 +461,16 @@ def list_diary_entries(current_user: dict[str, Any] = Depends(get_current_user))
                 LEFT JOIN Personal_place AS pp
                     ON pp.Personal_place_id = d.Personal_place_id AND pp.User_id = d.User_id
                 WHERE d.User_id = %s
-                ORDER BY d.Entry_date DESC, d.Diary_entry_id DESC""",
-            (current_user["user_id"],),
+                ORDER BY d.Entry_date DESC, d.Diary_entry_id DESC
+                LIMIT %s OFFSET %s""",
+            (current_user["user_id"], limit, offset),
         )
-        return {"data": attach_diary_images(cursor, int(current_user["user_id"]), fetchall_dict(cursor))}
+        return {
+            "total": int(count_row["total"]),
+            "limit": limit,
+            "offset": offset,
+            "data": attach_diary_images(cursor, int(current_user["user_id"]), fetchall_dict(cursor)),
+        }
     except (ConnectionError, MySQLError) as exc:
         logger.exception("Unable to list personal diary entries")
         raise HTTPException(status_code=503, detail="Không thể tải dòng thời gian nhật ký lúc này.") from exc

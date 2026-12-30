@@ -90,7 +90,7 @@ def test_http_out_of_scope_returns_schema_and_does_not_call_openai(client, monke
     monkeypatch.setattr(
         assistant_router,
         "fetch_place_context",
-        lambda *_args: make_context("out_of_scope"),
+        lambda *_args, **_kwargs: make_context("out_of_scope"),
     )
     monkeypatch.setattr(
         assistant_router,
@@ -113,7 +113,7 @@ def test_http_out_of_scope_returns_schema_and_does_not_call_openai(client, monke
 def test_http_unclear_asks_for_clarification_without_openai(client, monkeypatch):
     context = make_context("unclear")
     context.clarification = UNCLEAR_REPLY
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(
         assistant_router,
         "AsyncOpenAI",
@@ -133,16 +133,16 @@ def test_http_does_not_read_journal_without_explicit_consent(client, monkeypatch
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     context = make_context("clarification")
     context.clarification = UNCLEAR_REPLY
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(
         assistant_router,
         "get_current_user",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("Journal access must not authenticate or load without consent")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("Journal access must not authenticate or load without consent")),
     )
     monkeypatch.setattr(
         assistant_router,
         "fetch_personal_journal_context",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("Journal must not be read without consent")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("Journal must not be read without consent")),
     )
 
     response = client.post("/assistant/chat", json={"message": "Giúp mình với"})
@@ -185,7 +185,7 @@ def test_http_journal_consent_requires_an_active_login(client, monkeypatch):
     monkeypatch.setattr(
         assistant_router,
         "fetch_personal_journal_context",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("Do not query a journal without a valid session")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("Do not query a journal without a valid session")),
     )
 
     response = client.post(
@@ -203,7 +203,7 @@ def test_http_recommendations_serialize_full_cards_in_model_order(client, monkey
         [first, second],
         criteria=SearchCriteria(tag_weights={"T0007": 4}, certain_tag_ids={"T0007"}),
     )
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(
         assistant_router,
         "AsyncOpenAI",
@@ -236,7 +236,7 @@ def test_http_no_results_returns_answer_and_empty_cards(client, monkeypatch):
     monkeypatch.setattr(
         assistant_router,
         "fetch_place_context",
-        lambda *_args: make_context("no_results", criteria=SearchCriteria()),
+        lambda *_args, **_kwargs: make_context("no_results", criteria=SearchCriteria()),
     )
     monkeypatch.setattr(
         assistant_router,
@@ -255,7 +255,7 @@ def test_http_no_results_returns_answer_and_empty_cards(client, monkeypatch):
 def test_http_openai_error_is_sanitized(client, monkeypatch):
     first, second = recommendation_places()
     context = make_context("recommendation", [first, second])
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(
         assistant_router,
         "AsyncOpenAI",

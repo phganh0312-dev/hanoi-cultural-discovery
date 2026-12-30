@@ -111,8 +111,7 @@ def test_broad_exploration_fetches_a_database_backed_diverse_shortlist(monkeypat
             return None
 
     monkeypatch.setattr(assistant_router, "get_connection", FakeConnection)
-    monkeypatch.setattr(assistant_router, "fetch_search_catalogue", lambda _cursor: ([], [], []))
-    monkeypatch.setattr(assistant_router, "fetch_place_name_index", lambda _cursor: [])
+    monkeypatch.setattr(assistant_router, "fetch_search_reference_data", lambda _cursor: ([], [], [], []))
     monkeypatch.setattr(assistant_router, "fetch_place_rows", lambda _cursor, _criteria: rows)
 
     context = assistant_router.fetch_place_context("Gợi ý cho t một nơi mới mẻ đi.", None)
@@ -149,11 +148,10 @@ def test_other_followup_excludes_places_already_recommended_in_history(monkeypat
             return None
 
     monkeypatch.setattr(assistant_router, "get_connection", FakeConnection)
-    monkeypatch.setattr(assistant_router, "fetch_search_catalogue", lambda _cursor: ([], [], []))
     monkeypatch.setattr(
         assistant_router,
-        "fetch_place_name_index",
-        lambda _cursor: [{"place_id": row["place_id"], "name": row["name"]} for row in rows],
+        "fetch_search_reference_data",
+        lambda _cursor: ([], [], [], [{"place_id": row["place_id"], "name": row["name"]} for row in rows]),
     )
     monkeypatch.setattr(assistant_router, "fetch_place_rows", lambda _cursor, _criteria: rows)
     monkeypatch.setattr(assistant_router, "fetch_places_by_ids", lambda _cursor, _ids: previous_places)
@@ -203,10 +201,9 @@ def test_selected_place_does_not_turn_a_new_preference_search_into_place_chat(mo
     monkeypatch.setattr(assistant_router, "get_connection", FakeConnection)
     monkeypatch.setattr(
         assistant_router,
-        "fetch_search_catalogue",
-        lambda _cursor: ([{"Tag_id": "T0007", "Name": "Yên tĩnh"}], [], []),
+        "fetch_search_reference_data",
+        lambda _cursor: ([{"Tag_id": "T0007", "Name": "Yên tĩnh"}], [], [], []),
     )
-    monkeypatch.setattr(assistant_router, "fetch_place_name_index", lambda _cursor: [])
     monkeypatch.setattr(assistant_router, "fetch_place_by_id", lambda _cursor, _place_id: selected)
     monkeypatch.setattr(assistant_router, "fetch_place_rows", lambda _cursor, _criteria: [candidate])
 
@@ -259,19 +256,14 @@ def test_similar_followup_uses_the_place_named_in_previous_assistant_reply(monke
     monkeypatch.setattr(assistant_router, "get_connection", FakeConnection)
     monkeypatch.setattr(
         assistant_router,
-        "fetch_search_catalogue",
+        "fetch_search_reference_data",
         lambda _cursor: ([
             {"Tag_id": "T0002", "Name": "Văn hóa"},
             {"Tag_id": "T0050", "Name": "Sôi động"},
-        ], [], []),
-    )
-    monkeypatch.setattr(
-        assistant_router,
-        "fetch_place_name_index",
-        lambda _cursor: [
+        ], [], [], [
             {"place_id": item["place_id"], "name": item["name"]}
             for item in (reference, similar, different)
-        ],
+        ]),
     )
     monkeypatch.setattr(assistant_router, "fetch_places_by_ids", lambda _cursor, _ids: [reference])
     monkeypatch.setattr(
@@ -334,7 +326,7 @@ def test_out_of_scope_route_returns_fixed_reply_without_openai(monkeypatch):
     monkeypatch.setattr(
         assistant_router,
         "fetch_place_context",
-        lambda *_args: make_context("out_of_scope"),
+        lambda *_args, **_kwargs: make_context("out_of_scope"),
     )
 
     def fail_if_called(**_kwargs):
@@ -352,7 +344,7 @@ def test_unclear_route_asks_for_context_without_openai(monkeypatch):
     monkeypatch.setattr(
         assistant_router,
         "fetch_place_context",
-        lambda *_args: make_context("unclear", clarification=UNCLEAR_REPLY),
+        lambda *_args, **_kwargs: make_context("unclear", clarification=UNCLEAR_REPLY),
     )
     monkeypatch.setattr(
         assistant_router,
@@ -372,7 +364,7 @@ def test_no_results_route_returns_empty_places(monkeypatch):
     monkeypatch.setattr(
         assistant_router,
         "fetch_place_context",
-        lambda *_args: make_context("no_results"),
+        lambda *_args, **_kwargs: make_context("no_results"),
     )
 
     response = asyncio.run(
@@ -401,11 +393,11 @@ def test_recommendation_response_uses_only_database_candidate_rows(monkeypatch):
         "tags": [],
     }
     context = make_context("recommendation", [second, first])
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(
         assistant_router,
         "_rank_with_openai",
-        lambda *_args: asyncio.sleep(0, result=[first, second]),
+        lambda *_args, **_kwargs: asyncio.sleep(0, result=[first, second]),
     )
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-placeholder")
 
@@ -449,7 +441,7 @@ def test_broad_exploration_returns_database_cards_in_one_ranker_call(monkeypatch
         calls.append(args)
         return [second, first]
 
-    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args: context)
+    monkeypatch.setattr(assistant_router, "fetch_place_context", lambda *_args, **_kwargs: context)
     monkeypatch.setattr(assistant_router, "_rank_with_openai", ranker)
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-placeholder")
 

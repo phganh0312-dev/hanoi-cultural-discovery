@@ -1,7 +1,7 @@
 import logging
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from mysql.connector import Error as MySQLError
 from mysql.connector import errorcode
 from mysql.connector.errors import IntegrityError
@@ -41,7 +41,11 @@ def ensure_place_exists(cursor: Any, place_id: str) -> None:
 
 
 @router.get("/places/{place_id}/reviews")
-def list_place_reviews(place_id: str) -> dict[str, Any]:
+def list_place_reviews(
+    place_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
     connection = None
     cursor = None
     try:
@@ -64,8 +68,9 @@ def list_place_reviews(place_id: str) -> dict[str, Any]:
             JOIN `User` AS u ON u.User_id = r.User_id
             WHERE r.Place_id = %s
             ORDER BY r.Updated_at DESC, r.User_id
+            LIMIT %s OFFSET %s
             """,
-            (place_id,),
+            (place_id, limit, offset),
         )
         reviews = fetchall_dict(cursor)
         average = summary["average_rating"]
@@ -73,6 +78,8 @@ def list_place_reviews(place_id: str) -> dict[str, Any]:
             "place_id": place_id,
             "average_rating": round(float(average), 2) if average is not None else None,
             "total_reviews": int(summary["total_reviews"]),
+            "limit": limit,
+            "offset": offset,
             "data": reviews,
         }
     except HTTPException:

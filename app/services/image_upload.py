@@ -1,4 +1,5 @@
 from io import BytesIO
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -13,7 +14,15 @@ try:
 except ImportError:
     register_heif_opener = None
 
-MEDIA_DIRECTORY = Path(__file__).resolve().parents[1] / "uploads"
+DEFAULT_MEDIA_DIRECTORY = Path(__file__).resolve().parents[1] / "uploads"
+configured_media_directory = os.getenv("MEDIA_ROOT", "").strip()
+if configured_media_directory:
+    MEDIA_DIRECTORY = Path(configured_media_directory).expanduser()
+    if not MEDIA_DIRECTORY.is_absolute():
+        MEDIA_DIRECTORY = Path(__file__).resolve().parents[2] / MEDIA_DIRECTORY
+    MEDIA_DIRECTORY = MEDIA_DIRECTORY.resolve()
+else:
+    MEDIA_DIRECTORY = DEFAULT_MEDIA_DIRECTORY
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 24_000_000
 IMAGE_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp", "HEIF": ".jpg", "HEIC": ".jpg"}

@@ -35,6 +35,12 @@ def get_categories():
             "data": categories
         }
 
+    except ConnectionError as exc:
+        logger.exception("Database unavailable while retrieving categories")
+        raise HTTPException(
+            status_code=503,
+            detail="Không thể lấy danh sách danh mục lúc này."
+        ) from exc
     except Exception:
         logger.exception("Error while retrieving categories")
         raise HTTPException(
@@ -46,5 +52,5 @@ def get_categories():
         if cursor is not None:
             cursor.close()
 
-        if connection is not None and connection.is_connected():
+        if connection is not None:
             connection.close()

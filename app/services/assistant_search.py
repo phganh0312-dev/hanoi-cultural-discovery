@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import re
+from threading import Lock
+from time import monotonic
 import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -16,6 +18,16 @@ MAX_TEXT_PHRASES = 18
 MAX_ASSISTANT_EVENT_SCAN = 100
 MAX_ASSISTANT_EVENT_RESULTS = 10
 MAX_ASSISTANT_EVENT_SCHEDULES = 200
+SEARCH_REFERENCE_CACHE_TTL_SECONDS = 60
+_search_reference_cache_lock = Lock()
+_search_reference_cache: tuple[
+    float,
+    tuple[dict[str, Any], ...],
+    tuple[dict[str, Any], ...],
+    tuple[str, ...],
+    tuple[dict[str, Any], ...],
+] | None = None
+_search_reference_cache_generation = 0
 
 
 # Alias targets are names from the current Tag table. Every target is resolved
@@ -1000,19 +1012,52 @@ def place_mentions_from_history(
     return find_place_mentions(latest_assistant_message(history), place_name_index)
 
 
-def fetch_search_catalogue(cursor: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+def invalidate_search_reference_cache() -> None:
+    global _search_reference_cache, _search_reference_cache_generation
+    with _search_reference_cache_lock:
+        _search_reference_cache = None
+        _search_reference_cache_generation += 1
+
+
+def fetch_search_reference_data(
+    cursor: Any,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], list[dict[str, Any]]]:
+    global _search_reference_cache
+    now = monotonic()
+    with _search_reference_cache_lock:
+        cached = _search_reference_cache
+        if cached is not None and now - cached[0] < SEARCH_REFERENCE_CACHE_TTL_SECONDS:
+            return (
+                [dict(row) for row in cached[1]],
+                [dict(row) for row in cached[2]],
+                list(cached[3]),
+                [dict(row) for row in cached[4]],
+            )
+        generation = _search_reference_cache_generation
+
     cursor.execute("SELECT Tag_id, Name, Tag_group, Description FROM Tag ORDER BY Tag_id")
-    tags = cursor.fetchall()
+    tags = [dict(row) for row in cursor.fetchall()]
     cursor.execute("SELECT Category_id, Name FROM Category ORDER BY Category_id")
-    categories = cursor.fetchall()
+    categories = [dict(row) for row in cursor.fetchall()]
     cursor.execute("SELECT DISTINCT Ward FROM Place WHERE Ward IS NOT NULL AND TRIM(Ward) <> ''")
     wards = [str(row["Ward"]) for row in cursor.fetchall() if row.get("Ward")]
+    cursor.execute("SELECT Place_id AS place_id, Name AS name FROM Place ORDER BY Place_id")
+    place_name_index = [dict(row) for row in cursor.fetchall()]
+    reference_data = (tuple(tags), tuple(categories), tuple(wards), tuple(place_name_index))
+    with _search_reference_cache_lock:
+        if generation == _search_reference_cache_generation:
+            _search_reference_cache = (monotonic(), *reference_data)
+    return tags, categories, wards, place_name_index
+
+
+def fetch_search_catalogue(cursor: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    tags, categories, wards, _ = fetch_search_reference_data(cursor)
     return tags, categories, wards
 
 
 def fetch_place_name_index(cursor: Any) -> list[dict[str, Any]]:
-    cursor.execute("SELECT Place_id AS place_id, Name AS name FROM Place ORDER BY Place_id")
-    return cursor.fetchall()
+    _, _, _, place_name_index = fetch_search_reference_data(cursor)
+    return place_name_index
 
 
 def fetch_place_by_id(cursor: Any, place_id: str) -> dict[str, Any] | None:

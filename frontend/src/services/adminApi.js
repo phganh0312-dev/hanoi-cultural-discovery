@@ -37,10 +37,12 @@ export function updateAccountLock(userId, locked) {
   })
 }
 
-export function getAdminRecords(entity, query = '') {
+export function getAdminRecords(entity, query = '', offset = 0, limit = 100) {
   const params = new URLSearchParams()
+  params.set('limit', String(limit))
+  params.set('offset', String(offset))
   if (query.trim()) params.set('q', query.trim())
-  return request(`/admin/data/${entity}${params.size ? `?${params}` : ''}`)
+  return request(`/admin/data/${entity}?${params}`)
 }
 
 export function saveAdminRecord(entity, id, values) {
