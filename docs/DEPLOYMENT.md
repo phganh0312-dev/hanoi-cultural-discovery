@@ -1,126 +1,157 @@
-# Chuẩn bị triển khai web demo
+# HanoiCulturalMap — triển khai demo online
 
-Tài liệu này ghi lại phương án để chủ dự án triển khai sau. Trong nhiệm vụ hiện tại chưa tạo tài khoản dịch vụ, database cloud, URL hay deployment nào.
+## Trạng thái hiện tại
 
-## 1. Kiến trúc đề xuất
+**Chưa có website demo công khai.** Chưa tạo tài khoản hosting, cloud database hay deployment; chưa có URL frontend/backend để kiểm tra từ Internet. Cấu hình trong tài liệu và `render.yaml` chỉ chuẩn bị cho chủ project triển khai sau khi cấp quyền dịch vụ và cung cấp thông tin database. Không có dữ liệu MySQL local, tài khoản local, ảnh nhật ký hoặc giá trị `.env` nào được đưa lên cloud.
+
+| Thành phần | Phương án chuẩn bị | Trạng thái |
+| --- | --- | --- |
+| Frontend | Vercel, project root `frontend` | Chưa tạo |
+| Backend | Render Web Service, cấu hình tại `render.yaml` | Chưa tạo |
+| Database | MySQL cloud riêng, do chủ project chọn | Chưa chọn/tạo |
+| Ảnh upload | Filesystem backend; cần storage bền vững để giữ ảnh | Chưa cấu hình |
+| URL demo và health check | Do Vercel/Render cấp sau deploy | Chưa có |
+
+## Kiến trúc
 
 ```mermaid
 flowchart LR
-    B[Trình duyệt] --> V[Vercel: React/Vite]
-    V -->|HTTPS, API và cookie| R[Render: FastAPI/Uvicorn]
-    R -->|MySQL Connector/Python + TLS| A[(Aiven MySQL)]
-    R -->|tùy chọn, server-side| O[OpenAI API]
-    R -->|MEDIA_ROOT trên persistent disk| P[(Ảnh tải lên)]
+    B[Trình duyệt] --> V[Vercel: React + Vite]
+    V -->|HTTPS, API, cookie| R[Render: FastAPI + Uvicorn]
+    R -->|MySQL Connector/Python + TLS| M[(MySQL cloud riêng)]
+    R -. tùy chọn, server-side .-> O[OpenAI API]
+    R --> F[Filesystem upload]
 ```
 
-Local MySQL tiếp tục phục vụ phát triển. Môi trường demo cần database riêng, dữ liệu riêng và secret riêng. Không mở MySQL local ra Internet, không sao chép tài khoản hay nhật ký cá nhân từ máy local lên cloud.
+Kế hoạch là để trình duyệt gọi cùng origin Vercel tại `/api/*` và `/media/*`, rồi Vercel rewrite request tới Render. Backend đặt cookie `SameSite=Lax; Secure`. Source hiện chưa có CSRF token hoặc kiểm tra `Origin`/`Referer`; không dùng cấu hình browser gọi trực tiếp backend khác site cho thao tác đăng nhập và thay đổi dữ liệu. Sau deploy phải xác nhận rewrite chuyển tiếp cookie đúng.
 
-## 2. Hosting frontend
+## Cấu hình triển khai
 
-Vercel hỗ trợ project Vite. Khi tạo project, chọn thư mục gốc `frontend`, build command `npm run build`, output directory `dist`; khai báo `VITE_API_BASE_URL` trong môi trường Production/Preview rồi build lại sau khi thay giá trị. Hướng dẫn hiện tại: [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite) và [Vercel environment variables](https://vercel.com/docs/environment-variables).
+### Frontend — Vercel
 
-Hai cách nối frontend với backend:
+Tạo project từ repository, đặt **Root Directory** là `frontend`, framework Vite, build command `npm run build`, output directory `dist`. Giữ `VITE_API_BASE_URL=/api` để browser gọi cùng origin Vercel. Sau khi có Render URL, tạo `frontend/vercel.json` với hai rewrites sau và thay `<backend-host>` bằng hostname thật:
 
-1. **API origin riêng:** đặt `VITE_API_BASE_URL=https://<backend-host>` (không thêm `/api`). Đặt backend `CORS_ALLOWED_ORIGINS` đúng origin frontend. Với cookie trên hai site khác nhau, cần `AUTH_COOKIE_SAMESITE=none`; `APP_ENV=production` tự buộc `Secure=true`. Trình duyệt có thể hạn chế cookie cross-site, vì vậy phải kiểm tra đăng nhập trong trình duyệt thật.
-2. **Cùng site:** dùng custom domain và reverse proxy/rewrite cho `/api/*` và `/media/*` tới backend, để frontend gọi cùng origin. Vercel hỗ trợ rewrite tới origin ngoài; đích cụ thể chỉ thể hiện được sau khi backend có host thật. Xem [Vercel rewrites](https://vercel.com/docs/routing/rewrites).
+```json
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://<backend-host>/:path*" },
+    { "source": "/media/:path*", "destination": "https://<backend-host>/media/:path*" }
+  ]
+}
+```
 
-Phương án cùng site được ưu tiên cho cookie đăng nhập. Không tạo URL hoặc rewrite đích giả trước khi host backend được chọn.
+`/api` hiện dùng local thông qua proxy trong `frontend/vite.config.js`; production rewrite chưa có vì backend host chưa được cấp. Không đặt API key, token hoặc secret trong bất kỳ biến `VITE_*` nào.
 
-## 3. Hosting backend
+Vercel tự phục vụ SPA tĩnh; sau khi tạo deployment, kiểm tra tải lại trực tiếp các URL/routes đang dùng trong giao diện.
 
-Render Web Service có thể chạy Python/Uvicorn. Cấu hình gợi ý:
+### Backend — Render
 
-| Trường | Giá trị |
+`render.yaml` khai báo Render Web Service tại Singapore, Python 3.13.14, build bằng `pip install -r requirements.txt`, start bằng Uvicorn trên `0.0.0.0:$PORT`, và readiness check `/health/db`. Blueprint yêu cầu nhập các giá trị `DB_*`, `DB_SSL_CA` và `CORS_ALLOWED_ORIGINS` trong dashboard. Chưa tạo dịch vụ nào bằng file này.
+
+`/health/db` cần database cloud hoạt động, nên Render chưa thể đánh dấu service healthy cho tới khi các biến DB và TLS đúng. Upload CA certificate qua cơ chế secret file của provider rồi đặt `DB_SSL_CA` bằng đường dẫn tới file đó. Code xác minh certificate và hostname khi biến này trỏ tới CA; nếu để trống thì code không bật xác minh TLS.
+
+Các biến backend trong blueprint:
+
+| Biến | Cách thiết lập |
 | --- | --- |
-| Root directory | repository root |
-| Build command | `pip install -r requirements.txt` |
-| Start command | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
-| HTTP health check path | `/health/db` |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Thông tin từ MySQL cloud riêng; không dùng cấu hình MySQL local |
+| `DB_SSL_CA` | Đường dẫn tới CA file đã tải lên hosting |
+| `CORS_ALLOWED_ORIGINS` | Origin Vercel chính xác, gồm `https://`; không dùng `*` với cookie credentials |
+| `JWT_SECRET_KEY` | Render tạo secret ngẫu nhiên riêng khi tạo Blueprint |
+| `APP_ENV` | Đặt `production`; cookie được buộc `Secure` |
+| `AUTH_COOKIE_SAMESITE` | Blueprint đặt `lax` cho Vercel same-origin rewrite; cookie vẫn cần `Secure` trong production |
+| `DB_POOL_SIZE` | Bắt đầu ở `5` để hạn chế số connection |
+| `DB_POOL_WAIT_SECONDS`, `DB_CONNECT_TIMEOUT_SECONDS` | `5` giây |
+| `OPENAI_API_KEY` | Tùy chọn; nhập qua secret dashboard nếu muốn bật tìm kiếm AI |
+| `MEDIA_ROOT` | Chưa đặt; mặc định lưu trong filesystem của service |
 
-Ứng dụng không bật reload trong lệnh start. Render yêu cầu web service bind `0.0.0.0` và cổng trong biến `PORT`; endpoint `/health/db` có thể dùng làm HTTP readiness check vì nó lấy một connection từ pool. Xem [Render Web Services](https://render.com/docs/web-services) và [Render health checks](https://render.com/docs/health-checks).
+Không thêm secret vào `.env.example`, `render.yaml`, Git hoặc frontend. Chỉ sử dụng giá trị cloud demo riêng. Không sửa/copy database local để tạo DB online.
 
-Khi chạy nhiều backend instance, rate limiter hiện tại nằm trong bộ nhớ từng process; giới hạn đăng nhập không được chia sẻ giữa các instance. Với demo học phần, bắt đầu bằng một instance và đánh giá lại trước khi tăng số instance.
+### CORS và cookie
 
-## 4. MySQL cloud
+- Đặt `CORS_ALLOWED_ORIGINS` bằng origin Vercel thật, gồm scheme và hostname. Backend đã bật `allow_credentials`; không dùng origin `*`.
+- Vercel rewrites giúp browser gọi cùng origin. Backend không đặt cookie `Domain`, nên cần kiểm tra `Set-Cookie` từ rewrite được Vercel chuyển tiếp và browser lưu đúng cookie.
+- Giữ `AUTH_COOKIE_SAMESITE=lax`, `APP_ENV=production`; production cookie được `Secure` và `HttpOnly`.
+- `CORS` không phải biện pháp chống CSRF. Hiện code chưa có CSRF token hoặc kiểm tra `Origin`/`Referer`; vì vậy không bật direct cross-site cookie (`SameSite=None`) cho các thao tác thay đổi dữ liệu nếu chưa thêm và kiểm tra biện pháp CSRF.
 
-Ứng dụng dùng MySQL Connector/Python, schema dùng InnoDB, khóa ngoại và kiểu dữ liệu MySQL. Ưu tiên database MySQL thật để tránh khác biệt tương thích của các sản phẩm chỉ hỗ trợ giao thức MySQL.
+### MySQL cloud
 
-**Ứng viên dễ đánh giá:** Aiven for MySQL. Theo trang giá đang công bố khi viết tài liệu, Developer có giá 5 USD/tháng; Aiven thông báo đã ngừng tạo MySQL free mới từ 06/11/2026 và tắt các instance free còn lại vào 21/12/2026. Đây là gói development một node, không có HA/SLA production. Giá, vùng và quota có thể đổi; kiểm tra lại trước khi tạo dịch vụ. Nguồn: [Aiven MySQL pricing](https://aiven.io/pricing/mysql), [thông báo kết thúc free tier](https://aiven.io/changelog/507f8b1b-dd8f-4841-ac4a-940ac492b688).
+Chủ project cần chọn provider/plan và xác nhận chi phí trước khi tạo database. Repository chưa xác minh một dịch vụ cloud hoặc kết nối Internet nào. Ưu tiên MySQL thật để giảm khác biệt tương thích.
 
-**Ứng viên khác:** Railway có template MySQL dựa trên image MySQL, một node; tài liệu khuyến nghị bật backup hoặc HA nếu cần. Phí phụ thuộc plan và mức sử dụng, nên kiểm tra trang [MySQL](https://docs.railway.com/databases/mysql) và [pricing](https://docs.railway.com/pricing/plans) ngay trước khi chọn. Không coi trial hay credit một lần là free tier lâu dài.
+Tạo database hoàn toàn mới dành riêng cho demo, sau đó import `database/schema.sql` và chạy `database/seed_demo.sql` đúng một lần. `schema.sql` có `CREATE DATABASE`/`USE do_an_1`; cần kiểm tra quyền và tên database mặc định do provider cấp trước khi import. Không import dump từ máy local hoặc dữ liệu người dùng, session, favorite, review, nhật ký cá nhân và upload.
 
-Render cung cấp managed PostgreSQL và Key Value, không phải managed MySQL; tài liệu cho phép tự chạy database riêng nhưng việc tự vận hành MySQL cần disk và trách nhiệm backup. Vì vậy phương án gợi ý là backend trên Render, database MySQL managed riêng. Không mở cổng database cho mọi địa chỉ; giới hạn nguồn kết nối theo khả năng của nhà cung cấp và dùng TLS.
+Tạo admin online riêng sau khi cấu hình process/console an toàn để trỏ tới cloud demo. Không sửa `.env` local để chạy script vào một database không rõ đích. Không dùng mật khẩu đơn giản hoặc dùng lại mật khẩu local cho admin công khai; đặt mật khẩu ngẫu nhiên mạnh, lưu ngoài repository và chỉ gửi riêng cho người được giao quản trị.
 
-Khi tạo database demo:
+## Lưu ý về giới hạn hosting
 
-1. Tạo service/database mới hoàn toàn tách khỏi MySQL local.
-2. Dùng host, port, username và database name do nhà cung cấp cấp.
-3. Tạo database/schema demo. `database/schema.sql` hiện có `CREATE DATABASE` và `USE do_an_1`; kiểm tra quyền và database mặc định của nhà cung cấp trước khi import. Nếu cần điều chỉnh tên database, thực hiện trên môi trường demo theo hướng dẫn nhà cung cấp, không sửa database local.
-4. Import `database/schema.sql`, sau đó import `database/seed_demo.sql` đúng một lần.
-5. Tạo tài khoản quản trị riêng cho demo bằng `python scripts/create_admin_account.py <username>` sau khi `.env` trỏ tới cloud demo; script hỏi mật khẩu tương tác. Không dùng lại tài khoản hoặc mật khẩu cá nhân.
-6. Không import dữ liệu User, session, favorite, diary, review hay upload từ database local.
+- Render Free ngủ sau 15 phút không có traffic; yêu cầu đầu tiên sau khi ngủ có thể chờ khoảng một phút. Filesystem Free là ephemeral, upload biến mất khi service restart, redeploy hoặc ngủ; gói Free không gắn persistent disk. Vì vậy tính năng upload ảnh/avatar/nhật ký **không bền vững** trên cấu hình miễn phí hiện tại. Không khuyến khích người trải nghiệm tải ảnh riêng tư lên demo này. Muốn giữ ảnh cần plan/dịch vụ storage bền vững và kiểm thử tích hợp riêng.
+- Database phải là dịch vụ độc lập với filesystem của Render. Xác nhận giới hạn connection, TLS, backup, chi phí và chính sách dữ liệu của provider trước khi nhập dữ liệu.
+- Bộ giới hạn đăng nhập hiện ở memory của một process; không dùng nhiều instance nếu chưa thay bằng rate limiter dùng chung.
+- AI phụ thuộc `OPENAI_API_KEY` phía backend và có thể phát sinh phí theo tài khoản/model. Chưa kiểm thử request AI online và không tự chuyển API key local lên hosting.
+- `requirements.txt` hiện chưa khóa phiên bản toàn bộ dependency. `.python-version` khóa Python đã kiểm tra; dependency resolution vẫn có thể thay đổi khi build mới. Cần cân nhắc lockfile Python trước khi dùng lâu dài.
+- Frontend build được nhưng Vite cảnh báo main bundle vượt ngưỡng 500 kB. Đây chưa phải lỗi build, nhưng tải lần đầu có thể chậm hơn.
 
-## 5. Biến môi trường
+## Kết quả kiểm tra local
 
-### Backend
+Kết quả dưới đây là từ môi trường local, không xác nhận deployment public:
 
-Thiết lập ở phần Environment/Secrets của host backend, không đưa secret vào Git:
-
-| Biến | Thiết lập demo |
+| Kiểm tra | Kết quả |
 | --- | --- |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Thông tin cloud MySQL riêng |
-| `DB_SSL_CA` | Đường dẫn tới CA file do DB provider cấp; khi có giá trị, code bật xác minh certificate và hostname |
-| `DB_POOL_SIZE` | Bắt đầu nhỏ, ví dụ `5`, phù hợp giới hạn connection của gói DB |
-| `DB_POOL_WAIT_SECONDS` | Thời gian chờ pool; mặc định `5` |
-| `DB_CONNECT_TIMEOUT_SECONDS` | Timeout kết nối; mặc định `5` |
-| `JWT_SECRET_KEY` | Giá trị ngẫu nhiên riêng cho demo, tối thiểu 32 byte |
-| `APP_ENV` | `production`; cookie luôn được đặt Secure |
-| `AUTH_COOKIE_NAME` | `hcd_session` hoặc tên riêng |
-| `AUTH_COOKIE_SAMESITE` | `lax` khi cùng site; `none` khi frontend/backend khác site và HTTPS |
-| `CORS_ALLOWED_ORIGINS` | Origin frontend chính xác, không dùng `*` với credential cookie |
-| `OPENAI_API_KEY` | Tùy chọn; chỉ đặt ở backend nếu bật tính năng AI |
-| `OPENAI_MODEL` | Model được tài khoản API cho phép |
-| `MEDIA_ROOT` | Ví dụ `/var/data/uploads` nếu dùng disk Render tại `/var/data` |
+| Python | 3.13.14 |
+| Node.js / npm | v26.13.1 / 11.20.0 |
+| `python -m pytest -q` | 78 passed |
+| `python -m compileall -q app tests` | Thành công |
+| `python -m pip check` | Không có dependency conflict được pip báo |
+| `npm.cmd test` | 19 passed |
+| `npm.cmd run lint` | Exit 0; 3 cảnh báo React về set-state trong effect |
+| `npm.cmd run build` | Thành công; Vite báo main bundle 503.05 kB, vượt cảnh báo 500 kB |
+| API local | `/`, `/health/db`, places, categories, tags, events, schedules và `/docs` trả 200; `/auth/me` trả 401 khi chưa đăng nhập (đúng kỳ vọng); route không tồn tại trả 404 |
+| CORS local | Preflight từ origin dev local trả 200 và đúng origin local |
+| Bản đồ tile | Request tile từ `tile.openstreetmap.de` trả 200 trong môi trường kiểm tra local; chưa kiểm tra từ deployment public |
 
-`MEDIA_ROOT` mặc định là `app/uploads`; thư mục `private-memory-images` được đặt cạnh `MEDIA_ROOT`. Cấu hình hai thư mục cùng nằm trên vùng persistent disk để ảnh công khai và ảnh nhật ký riêng tư cùng tồn tại qua restart/redeploy.
+Các test tự động xác nhận hành vi được test, không thay cho browser E2E trên hosting. Chưa xác minh login cookie cross-site, upload end-to-end, admin flow trên cloud, DB cloud TLS, production routes/404/500 hoặc AI online. Không có website public để thử.
 
-### Frontend
+## Chức năng và mức sẵn sàng
 
-`VITE_API_BASE_URL` được đóng gói vào JavaScript tại build time. Dùng `/api` nếu cấu hình proxy cùng origin; nếu gọi trực tiếp thì dùng `https://<backend-host>` không có `/api`. Chỉ đặt URL công khai, không đặt API key hay secret ở biến `VITE_*`. Khi đổi giá trị trên Vercel, tạo deployment mới để build lại bundle.
+- **Địa điểm, bản đồ, lọc/tìm kiếm, trang chi tiết, danh mục/tag, sự kiện:** API local và frontend build đã kiểm tra; public hosting chưa kiểm tra. Bản đồ phụ thuộc tile service bên ngoài. Project hiện dùng `tile.openstreetmap.de`; attribution phải giữ `© OpenStreetMap contributors`. Dịch vụ này dành cho sử dụng phi thương mại và có giới hạn/không đảm bảo SLA; phù hợp demo đồ án phi thương mại nhưng không nên coi là tile host production ổn định.
+- **Đăng ký/đăng nhập, profile, yêu thích, review, admin:** code và test backend hiện có; chưa chạy browser E2E hoặc cloud database. Cookie/rewrite/CORS cần kiểm tra bằng origin thật. Chỉ mở thao tác tài khoản qua same-origin rewrite cho đến khi CSRF được kiểm tra.
+- **Tìm kiếm ngôn ngữ tự nhiên:** cần API key và model được phép; chưa kiểm thử online. Có thể tắt bằng cách không khai báo key, khi đó tính năng AI chưa sẵn sàng.
+- **Upload ảnh/avatar/nhật ký:** code dùng filesystem, không có object storage; mất ảnh khi dùng Render Free theo giới hạn trên.
+- **Database:** local `/health/db` hoạt động; chưa có MySQL cloud và chưa xác minh tương thích schema/seed với provider được chọn.
 
-## 6. CORS, cookie và đường dẫn ảnh
+## Chạy local
 
-- CORS phải liệt kê origin frontend đầy đủ, gồm scheme và hostname. Backend đã bật `allow_credentials`; không kết hợp cookie credential với origin `*`.
-- `APP_ENV=production` buộc cookie `Secure`. Với frontend/backend khác site, đặt `AUTH_COOKIE_SAMESITE=none`; chỉ hoạt động trên HTTPS và cần kiểm thử browser vì chính sách cookie cross-site có thể khác nhau.
-- API frontend gọi các route gốc như `/places`, vì vậy API base trực tiếp là origin backend, không phải origin cộng `/api`.
-- Ảnh do admin/avatar upload được lưu với URL backend; ảnh nhật ký riêng tư được tạo qua `API_BASE_URL`. Với hai origin, kiểm tra ảnh địa điểm, avatar và endpoint `/auth/memories/photos/...` sau deploy.
-- Ảnh upload hiện nằm trên filesystem. Không có persistent disk thì ảnh mới có thể mất khi service restart/redeploy. Render xác nhận filesystem mặc định ephemeral và persistent disk chỉ gắn được với service trả phí; xem [Render persistent disks](https://render.com/docs/disks). Với disk gắn tại `/var/data`, đặt `MEDIA_ROOT=/var/data/uploads`.
-- Object storage như S3-compatible là hướng phù hợp nếu cần lưu ảnh bền vững mà không gắn disk vào service, nhưng repository hiện chưa tích hợp object storage. Cần triển khai và kiểm tra riêng trước khi dùng.
+1. Tạo `.env` local từ `.env.example`, điền MySQL phát triển và secret local. Không commit `.env`.
+2. Cài dependencies backend bằng `python -m pip install -r requirements.txt`.
+3. Cài frontend bằng `cd frontend; npm ci`.
+4. Chạy backend từ repository root: `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`.
+5. Chạy frontend ở terminal khác: `cd frontend; npm run dev`; Vite proxy mặc định dùng API local port 8000.
+6. Mở `http://localhost:5173`; docs API local ở `http://localhost:8000/docs`.
 
-## 7. Kiểm tra sau deploy
+## Cập nhật deployment
 
-1. Mở `https://<backend-host>/` và xác nhận API trả thông báo đang hoạt động.
-2. Mở `https://<backend-host>/health/db`; cần nhận HTTP 200 và `database: connected`.
-3. Mở `/docs` và kiểm tra các route GET dữ liệu công khai.
-4. Truy cập frontend, mở bản đồ, lọc danh mục/tag và mở chi tiết địa điểm.
-5. Tạo tài khoản demo không chứa thông tin cá nhân; đăng nhập, đăng xuất và tải lại trang để xác nhận cookie.
-6. Kiểm tra ảnh địa điểm, avatar, địa điểm cá nhân và ảnh nhật ký; xác minh ảnh vẫn đọc được sau khi redeploy một lần nếu đã cấu hình persistent storage.
-7. Kiểm tra AI với key/model hợp lệ. Nếu không cấu hình key, ghi nhận AI chưa sẵn sàng thay vì coi đó là lỗi toàn bộ website.
-8. Xem log backend và xác nhận không có secret, password, token hay nội dung nhật ký cá nhân.
+1. Đẩy source/config đã được duyệt lên Git provider theo quy trình repository.
+2. Render lấy source theo branch đã kết nối; deploy/redeploy backend sau khi kiểm tra Blueprint và environment secrets.
+3. Khi có backend URL, thêm `frontend/vercel.json` rewrites cho `/api/*` và `/media/*`; giữ `VITE_API_BASE_URL=/api` rồi deploy lại frontend.
+4. Cập nhật `CORS_ALLOWED_ORIGINS` bằng origin Vercel thật; kiểm tra health, CORS, cookie, API, ảnh và log.
+5. Chỉ ghi URL vào README sau khi đã mở URL public và kiểm tra được.
 
-## 8. Checklist deploy
+## Checklist chủ project
 
-- [ ] Chọn provider, region, plan và ước tính chi phí hiện tại.
-- [ ] Tạo cloud MySQL riêng và giới hạn quyền kết nối.
-- [ ] Import schema vào database demo mới.
-- [ ] Import seed demo một lần.
-- [ ] Cấu hình CA/TLS và kiểm tra `/health/db`.
-- [ ] Chọn giải pháp ảnh bền vững và đặt `MEDIA_ROOT`.
-- [ ] Tạo secret JWT riêng và khai báo biến môi trường backend.
-- [ ] Deploy backend, cấu hình host `0.0.0.0`, `PORT` và health check.
-- [ ] Chọn domain/proxy để kiểm tra CORS và cookie.
-- [ ] Cấu hình `VITE_API_BASE_URL`, build và deploy frontend.
-- [ ] Tạo tài khoản demo mới; không dùng dữ liệu tài khoản local.
-- [ ] Kiểm tra đăng nhập, bản đồ, tìm kiếm, ảnh, AI và nhật ký cá nhân.
-- [ ] Cập nhật URL demo thật trong README sau khi kiểm tra.
-- [ ] Kiểm tra lại secrets, upload riêng tư, backup và chi phí trước khi công khai.
+- [ ] Xác nhận provider/plan và mọi khoản phí.
+- [ ] Tạo MySQL demo tách biệt, bật TLS và lấy CA file.
+- [ ] Import schema và seed vào database mới; xác nhận dữ liệu là dữ liệu demo.
+- [ ] Kết nối Git provider và tạo Render service từ `render.yaml`.
+- [ ] Nhập DB secrets, CA path và CORS origin đúng; giữ `JWT_SECRET_KEY` riêng.
+- [ ] Tạo Vercel project với root `frontend`, thêm rewrites tới backend và deploy.
+- [ ] Tạo tài khoản người trải nghiệm/admin mới; không dùng tài khoản local hoặc mật khẩu yếu.
+- [ ] Kiểm thử browser thật trên máy tính/điện thoại: map, routes, login/logout, profile, favorite, review, admin, AI nếu cấu hình và media.
+- [ ] Quyết định có chấp nhận mất upload trên Render Free hay cần storage bền vững.
+- [ ] Gửi URL demo sau khi xác nhận có thể truy cập từ Internet.
+
+## URL bàn giao
+
+- Website demo: **chưa triển khai — chưa có URL**.
+- Backend health check: **chưa triển khai — chưa có URL**.
+
+Nguồn provider được tham khảo: [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite), [Vercel environment variables](https://vercel.com/docs/environment-variables), [Render Blueprint specification](https://render.com/docs/blueprint-spec), [Render Python version](https://render.com/docs/python-version), [Render Free limitations](https://render.com/docs/free), [Render health checks](https://render.com/docs/health-checks), [OpenStreetMap Deutschland services](https://www.openstreetmap.de/nutzen/dienste-osm-de/) và [OpenStreetMap Deutschland map style](https://openstreetmap.de/germanstyle/).
