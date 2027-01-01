@@ -130,20 +130,20 @@ Các test tự động xác nhận hành vi được test, không thay cho brows
 
 ## Cập nhật deployment
 
-1. Đẩy source/config đã được duyệt lên Git provider theo quy trình repository.
-2. Render lấy source theo branch đã kết nối; deploy/redeploy backend sau khi kiểm tra Blueprint và environment secrets.
-3. Khi có backend URL, thêm `frontend/vercel.json` rewrites cho `/api/*` và `/media/*`; giữ `VITE_API_BASE_URL=/api` rồi deploy lại frontend.
-4. Cập nhật `CORS_ALLOWED_ORIGINS` bằng origin Vercel thật; kiểm tra health, CORS, cookie, API, ảnh và log.
-5. Chỉ ghi URL vào README sau khi đã mở URL public và kiểm tra được.
+1. Tạo Vercel project với root `frontend` để lấy frontend origin; có thể để API chưa hoạt động cho tới khi thêm rewrite.
+2. Tạo MySQL cloud demo mới, bật TLS, rồi import schema và seed demo.
+3. Tạo Render Blueprint từ `render.yaml`; nhập DB/TLS secrets và origin Vercel vào `CORS_ALLOWED_ORIGINS`, sau đó xác nhận `/health/db` healthy.
+4. Khi có Render URL, thêm `frontend/vercel.json` rewrites cho `/api/*` và `/media/*`; giữ `VITE_API_BASE_URL=/api` rồi deploy lại frontend.
+5. Kiểm tra health, CORS, cookie, API, ảnh và log; chỉ ghi URL vào README sau khi mở URL public và xác minh được.
 
 ## Checklist chủ project
 
-- [ ] Xác nhận provider/plan và mọi khoản phí.
-- [ ] Tạo MySQL demo tách biệt, bật TLS và lấy CA file.
+- [ ] Đăng nhập Vercel, tạo project với root `frontend` và ghi lại origin Vercel.
+- [ ] Xác nhận MySQL provider/plan và mọi khoản phí; tạo database demo mới, bật TLS và lấy CA file.
 - [ ] Import schema và seed vào database mới; xác nhận dữ liệu là dữ liệu demo.
-- [ ] Kết nối Git provider và tạo Render service từ `render.yaml`.
-- [ ] Nhập DB secrets, CA path và CORS origin đúng; giữ `JWT_SECRET_KEY` riêng.
-- [ ] Tạo Vercel project với root `frontend`, thêm rewrites tới backend và deploy.
+- [ ] Kết nối Git provider và tạo Render service từ `render.yaml`; nhập DB secrets, CA path và origin Vercel chính xác.
+- [ ] Giữ `JWT_SECRET_KEY` riêng; đợi `/health/db` trả healthy.
+- [ ] Thêm Vercel rewrites tới Render URL rồi deploy lại frontend.
 - [ ] Tạo tài khoản người trải nghiệm/admin mới; không dùng tài khoản local hoặc mật khẩu yếu.
 - [ ] Kiểm thử browser thật trên máy tính/điện thoại: map, routes, login/logout, profile, favorite, review, admin, AI nếu cấu hình và media.
 - [ ] Quyết định có chấp nhận mất upload trên Render Free hay cần storage bền vững.
