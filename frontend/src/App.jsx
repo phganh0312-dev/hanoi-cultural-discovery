@@ -350,7 +350,40 @@ function formatScheduleDate(date) {
   return `${day}/${month}/${date.getFullYear()}`;
 }
 
-function formatScheduleDetails(schedule) {
+function groupEventSchedules(schedules) {
+  const groups = new Map();
+
+  schedules.forEach((schedule, index) => {
+    const startDateValue = schedule.Start_date ?? schedule.start_date ?? "";
+    const endDateValue = schedule.End_date ?? schedule.end_date ?? "";
+    const startTime = normalizeTime(schedule.Start_time ?? schedule.start_time);
+    const endTime = normalizeTime(schedule.End_time ?? schedule.end_time);
+    const day = String(schedule.Day_of_week ?? schedule.day_of_week ?? "").trim();
+    const key = [
+      startDateValue,
+      endDateValue,
+      startTime,
+      endTime,
+      day ? "weekday-schedule" : "date-schedule",
+    ].join("|");
+    let group = groups.get(key);
+
+    if (!group) {
+      group = { schedule, days: [], ids: [] };
+      groups.set(key, group);
+    }
+
+    if (day && !group.days.includes(day)) group.days.push(day);
+    group.ids.push(schedule.Schedule_id ?? schedule.schedule_id ?? index);
+  });
+
+  return [...groups.values()].map((group) => ({
+    ...group,
+    key: group.ids.join("-"),
+  }));
+}
+
+function formatScheduleDetails(schedule, days = []) {
   const startDate = parseScheduleDate(schedule.Start_date ?? schedule.start_date);
   const endDate = parseScheduleDate(schedule.End_date ?? schedule.end_date);
   const dateLabel = startDate && endDate
@@ -360,7 +393,28 @@ function formatScheduleDetails(schedule) {
     : startDate || endDate
       ? formatScheduleDate(startDate ?? endDate)
       : "";
-  return dateLabel || "Chưa cập nhật thời gian";
+  const dayLabel = (days.length > 0
+    ? days
+    : [schedule.Day_of_week ?? schedule.day_of_week].filter(Boolean)
+  ).join(", ");
+  const startTime = normalizeTime(schedule.Start_time ?? schedule.start_time);
+  const endTime = normalizeTime(schedule.End_time ?? schedule.end_time);
+  const validStartTime = startTime === "Chưa cập nhật" ? "" : startTime;
+  const validEndTime = endTime === "Chưa cập nhật" ? "" : endTime;
+  const timeLabel = validStartTime && validEndTime
+    ? `${validStartTime}–${validEndTime}`
+    : validStartTime
+      ? `Từ ${validStartTime}`
+      : validEndTime
+        ? `Đến ${validEndTime}`
+        : "";
+  const details = [dayLabel, dateLabel, timeLabel].filter(Boolean);
+
+  if (details.length > 0) {
+    if (!timeLabel) details.push("Chưa cập nhật giờ");
+    return details.join(" · ");
+  }
+  return "Chưa cập nhật thời gian";
 }
 
 function normalizeTags(value) {
@@ -1080,8 +1134,8 @@ function App() {
         className="main-map"
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+          url="https://tile.openstreetmap.de/{z}/{x}/{y}.png"
         />
 
         <Polygon
@@ -1609,6 +1663,7 @@ function App() {
                   const canRegister = /^https?:\/\//i.test(registrationUrl);
                   const price = formatPrice(event);
                   const imageUrl = getValue(event, "Image_url", "image_url");
+                  const schedules = groupEventSchedules(event.schedules ?? []);
                   return (
                     <article className="place-event-card" key={eventId}>
                       {imageUrl && /^https?:\/\//i.test(String(imageUrl)) && (
@@ -1628,12 +1683,11 @@ function App() {
                       </div>
                       {event.Description && <p className="place-event-description">{event.Description}</p>}
                       <div className="place-event-schedules">
-                        {(event.schedules ?? []).length > 0 ? event.schedules.map((schedule) => {
-                          const scheduleId = schedule.Schedule_id ?? schedule.schedule_id;
+                        {schedules.length > 0 ? schedules.map(({ schedule, days, key }) => {
                           return (
-                            <div className="place-event-schedule" key={scheduleId}>
+                            <div className="place-event-schedule" key={key}>
                               <span className="place-event-status">Thời gian</span>
-                              <span className="place-event-schedule-details">{formatScheduleDetails(schedule)}</span>
+                              <span className="place-event-schedule-details">{formatScheduleDetails(schedule, days)}</span>
                             </div>
                           );
                         }) : (
