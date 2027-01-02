@@ -2,14 +2,14 @@
 
 ## Trạng thái
 
-Cấu hình frontend cho GitHub Pages đã được chuẩn bị trong repository, nhưng website **chưa được deploy và chưa có URL đã xác minh**. Workflow chỉ chạy khi thay đổi được push lên `main` hoặc được khởi chạy thủ công trong GitHub Actions. Chủ repository cần chọn GitHub Actions làm Pages source trước deployment đầu tiên.
+Cấu hình frontend đã deploy thành công lên GitHub Pages từ branch `main`. Workflow run đầu tiên hoàn tất cả job build và deploy; website, bundle JavaScript, stylesheet và favicon đã trả HTTP 200 khi kiểm tra.
 
 | Thành phần | Trạng thái |
 | --- | --- |
 | Frontend | React + Vite, build tĩnh lên GitHub Pages |
 | Backend FastAPI | Chưa có hosting online |
 | MySQL online | Chưa có database online |
-| Website demo | Chưa deploy; URL dự kiến `https://phganh0312-dev.github.io/hanoi-cultural-discovery/` |
+| Website demo | [https://phganh0312-dev.github.io/hanoi-cultural-discovery/](https://phganh0312-dev.github.io/hanoi-cultural-discovery/) |
 | Backend health check | Chưa có URL vì backend chưa deploy |
 
 ## Kiến trúc demo hiện tại
@@ -32,7 +32,7 @@ Workflow [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-page
 
 Vite lấy tên repository từ `GITHUB_REPOSITORY` trong Actions để đặt base thành `/hanoi-cultural-discovery/`. Khi chạy local, base là `/`. Favicon, bundle Vite và sticker dùng base path; điều hướng admin dùng hash URL để tải lại trang không yêu cầu GitHub Pages trả một đường dẫn con như `/admin`.
 
-Trước lần deploy đầu tiên, vào **GitHub repository → Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Sau đó, khi chủ project đã duyệt và push workflow lên `main`, kiểm tra tab **Actions**. Khi workflow báo thành công, GitHub Pages sẽ hiển thị URL thực tế trong Settings → Pages và trong deployment job. URL dự kiến ở bảng trên chỉ là URL theo quy ước GitHub Pages, chưa phải xác nhận đã hoạt động.
+Repository deploy Pages bằng **GitHub Actions**. Có thể xem source ở **Settings → Pages → Build and deployment → Source**. Workflow tiếp tục chạy khi push lên `main` hoặc được khởi chạy thủ công. URL ở bảng trên đã được mở kiểm tra sau deployment.
 
 Không cần đặt `VITE_API_BASE_URL` trên GitHub Pages trong chế độ demo. Workflow tự đặt `VITE_DEMO_MODE=true`; giá trị này không phải secret. Không đặt API key, mật khẩu, token hoặc thông tin DB trong biến `VITE_*`.
 
@@ -83,9 +83,11 @@ Kiểm tra local trên working tree hiện tại (Node.js 26.13.1; Vite build v�
 | Vite preview tại `/hanoi-cultural-discovery/` | HTML, bundle JavaScript và favicon đều trả HTTP 200 |
 | Sticker trong build output | 23 file SVG được copy vào `dist/stickers` |
 
-Các kiểm tra local chưa xác minh quyền Pages, workflow trên GitHub, URL public hoặc khả năng truy cập tile service từ mạng của người dùng.
+Các kiểm tra local ở trên chưa xác minh GitHub Actions hoặc URL public; phần kiểm tra sau push ghi riêng kết quả remote.
+
+Kiểm tra sau push: [GitHub Actions run #1](https://github.com/phganh0312-dev/hanoi-cultural-discovery/actions/runs/53265483244) có job `build` và `deploy` đều thành công. Website public, bundle JavaScript, stylesheet và favicon trả HTTP 200. Một tile PNG quanh trung tâm Hà Nội cũng trả HTTP 200; điều này chỉ xác nhận tile host có phản hồi tại thời điểm kiểm tra.
 
 ## URL bàn giao
 
-- Website demo: **chưa deploy; chưa có URL public đã kiểm tra**.
+- Website demo: https://phganh0312-dev.github.io/hanoi-cultural-discovery/ (đã kiểm tra HTTP 200).
 - Backend health check: **chưa có; backend chưa được host online**.
