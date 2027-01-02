@@ -64,7 +64,7 @@ Sau khi thay đổi được chủ project duyệt, push lên `main`. GitHub Act
 
 ## Giới hạn và hạng mục backend còn lại
 
-- Tile bản đồ đến từ dịch vụ bên ngoài `tile.openstreetmap.de`; cần Internet và có thể bị giới hạn hoặc gián đoạn. Giữ attribution `© OpenStreetMap contributors` hiển thị trên bản đồ.
+- Tile bản đồ dùng Standard raster layer của OpenStreetMap tại `tile.openstreetmap.org`; cần Internet, attribution `© OpenStreetMap contributors` luôn hiển thị và phải tuân theo [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Dịch vụ được vận hành best-effort, không có SLA.
 - Dữ liệu địa điểm/sự kiện là mẫu tĩnh. Một số lịch sự kiện trong seed có ngày năm 2026 và có thể đã qua; không xem chúng là lịch hiện hành.
 - Chưa có ảnh địa điểm trong seed demo; placeholder là có chủ ý.
 - Không có endpoint backend hoặc health check online. `render.yaml` chỉ là cấu hình chuẩn bị, không chứng minh Render service đã được tạo.
