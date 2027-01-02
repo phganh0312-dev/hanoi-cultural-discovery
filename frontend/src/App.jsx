@@ -276,7 +276,9 @@ function PlaceMarkerCluster({ places, onSelect }) {
     places.forEach((place) => {
       const marker = L.marker([place.latitude, place.longitude], {
         icon: hanoiPinIcon,
-        title: place.name,
+      });
+      marker.on("add", () => {
+        marker.getElement()?.setAttribute("aria-label", place.name);
       });
       marker.on("click", () => onSelectRef.current(place));
       clusterGroup.addLayer(marker);
