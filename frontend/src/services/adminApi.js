@@ -1,6 +1,10 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
+import { createBackendUnavailableError, IS_STATIC_DEMO_MODE } from "./api.js";
+
+const viteEnvironment = import.meta.env ?? {};
+const API_BASE_URL = (viteEnvironment.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 
 async function request(path, { method = 'GET', body } = {}) {
+  if (IS_STATIC_DEMO_MODE) throw createBackendUnavailableError("Quản trị");
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     credentials: 'include',
@@ -56,6 +60,7 @@ export function deleteAdminRecord(entity, id) {
 }
 
 export async function uploadAdminImage(file) {
+  if (IS_STATIC_DEMO_MODE) throw createBackendUnavailableError("Tải ảnh quản trị");
   const formData = new FormData()
   formData.append('file', file)
   const response = await fetch(`${API_BASE_URL}/admin/uploads/images`, {

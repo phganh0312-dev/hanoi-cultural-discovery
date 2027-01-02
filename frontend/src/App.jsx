@@ -40,12 +40,14 @@ import {
   createDiaryEntry,
   updateDiaryEntry,
   deleteDiaryEntry,
+  IS_STATIC_DEMO_MODE,
   getPlaceTags,
   getPlaces,
   getTags,
   logout,
   recordPlaceVisit,
   removeFavorite,
+  STATIC_DEMO_NOTICE,
 } from "./services/api.js";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
@@ -57,7 +59,16 @@ const OUTSIDE_MASK = [
   [17, 111],
   [17, 100],
 ];
+const APP_BASE_URL = import.meta.env.BASE_URL;
+const APP_BASE_PATH = APP_BASE_URL.endsWith("/") ? APP_BASE_URL : `${APP_BASE_URL}/`;
 let eventCatalogRequest = null;
+
+function isAdminRoute() {
+  return window.location.hash === "#admin" ||
+    window.location.pathname === `${APP_BASE_PATH}admin` ||
+    window.location.pathname === `${APP_BASE_PATH}admin/`;
+}
+
 const AuthDialog = lazy(() => import("./components/AuthDialog.jsx"));
 const PlaceReviews = lazy(() => import("./components/PlaceReviews.jsx"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage.jsx"));
@@ -490,8 +501,12 @@ function App() {
   const [favoriteIds, setFavoriteIds] = useState(() => new Set());
   const [favoritePlaces, setFavoritePlaces] = useState([]);
   const [visitedPlaces, setVisitedPlaces] = useState([]);
-  const [accountError, setAccountError] = useState("");
-  const [adminOpen, setAdminOpen] = useState(() => window.location.pathname.startsWith("/admin"));
+  const [adminOpen, setAdminOpen] = useState(() => !IS_STATIC_DEMO_MODE && isAdminRoute());
+  const [accountError, setAccountError] = useState(() => (
+    IS_STATIC_DEMO_MODE && isAdminRoute()
+      ? "Trang quản trị cần backend và không hoạt động trong bản demo tĩnh."
+      : ""
+  ));
 
   function loadPersonalMemories() {
     personalMemoryLoadControllerRef.current?.abort();
@@ -520,10 +535,20 @@ function App() {
 
   useEffect(() => {
     function syncAdminRoute() {
-      setAdminOpen(window.location.pathname.startsWith("/admin"));
+      const adminRouteRequested = isAdminRoute();
+      if (IS_STATIC_DEMO_MODE && adminRouteRequested) {
+        setAccountError("Trang quản trị cần backend và không hoạt động trong bản demo tĩnh.");
+        setAdminOpen(false);
+        return;
+      }
+      setAdminOpen(adminRouteRequested);
     }
     window.addEventListener("popstate", syncAdminRoute);
-    return () => window.removeEventListener("popstate", syncAdminRoute);
+    window.addEventListener("hashchange", syncAdminRoute);
+    return () => {
+      window.removeEventListener("popstate", syncAdminRoute);
+      window.removeEventListener("hashchange", syncAdminRoute);
+    };
   }, []);
 
   useEffect(() => {
@@ -870,6 +895,19 @@ function App() {
     setAccountError("");
   }
 
+  function showBackendUnavailable(feature) {
+    setAccountOpen(false);
+    setAccountError(`${feature} cần backend; bản demo GitHub Pages hiện chưa kết nối backend.`);
+  }
+
+  function requestAuthentication(mode = "login") {
+    if (IS_STATIC_DEMO_MODE) {
+      showBackendUnavailable("Đăng nhập và đăng ký");
+      return;
+    }
+    setAuthMode(mode);
+  }
+
   async function handleLogout() {
     try {
       await logout();
@@ -891,8 +929,8 @@ function App() {
       setProfileOpen(false);
       setAccountOpen(false);
       setAccountError("");
-      if (window.location.pathname.startsWith("/admin")) {
-        window.history.pushState({}, "", "/");
+      if (isAdminRoute()) {
+        window.history.pushState({}, "", APP_BASE_URL);
         setAdminOpen(false);
       }
     } catch (requestError) {
@@ -902,9 +940,13 @@ function App() {
 
   async function toggleFavorite(place) {
     setAccountError("");
+    if (IS_STATIC_DEMO_MODE) {
+      showBackendUnavailable("Lưu địa điểm yêu thích");
+      return;
+    }
     if (!currentUser) {
       setAccountOpen(false);
-      setAuthMode("login");
+      requestAuthentication("login");
       return;
     }
     const placeId = place.id;
@@ -947,7 +989,7 @@ function App() {
 
   function startMemoryPlacement() {
     if (!currentUser) {
-      setAuthMode("login");
+      requestAuthentication("login");
       return;
     }
     setSelectedPlaceId(null);
@@ -1069,13 +1111,17 @@ function App() {
   }
 
   function goToMap() {
-    window.history.pushState({}, "", "/");
+    window.history.pushState({}, "", APP_BASE_URL);
     setAdminOpen(false);
     setProfileOpen(false);
   }
 
   function goToAdmin() {
-    window.history.pushState({}, "", "/admin");
+    if (IS_STATIC_DEMO_MODE) {
+      showBackendUnavailable("Quản trị");
+      return;
+    }
+    window.history.pushState({}, "", `${APP_BASE_URL}#admin`);
     setAdminOpen(true);
     setAccountOpen(false);
     setAccountError("");
@@ -1083,7 +1129,7 @@ function App() {
 
   function leaveAdminForLogin() {
     goToMap();
-    setAuthMode("login");
+    requestAuthentication("login");
   }
 
   if (adminOpen) {
@@ -1186,13 +1232,20 @@ function App() {
 
         <DecorativeMapStickers />
 
-        {hasSearchCriteria && (
+        {(hasSearchCriteria || IS_STATIC_DEMO_MODE) && (
           <PlaceMarkerCluster
-            places={mapMarkerPlaces}
+            places={hasSearchCriteria ? mapMarkerPlaces : validPlaces}
             onSelect={selectPlace}
           />
         )}
       </MapContainer>
+
+      {IS_STATIC_DEMO_MODE && (
+        <aside className="demo-mode-banner" role="status">
+          <strong>CHẾ ĐỘ DEMO TĨNH</strong>
+          <span>{STATIC_DEMO_NOTICE} Địa điểm và lịch sự kiện là dữ liệu mẫu trong seed_demo.sql, không phải dữ liệu cập nhật trực tuyến.</span>
+        </aside>
+      )}
 
       <DinosaurCompanion
         key={currentUser?.user_id ?? "guest"}
@@ -1202,7 +1255,7 @@ function App() {
         mappablePlaceIds={mappablePlaceIds}
         onPlacesReceived={focusFirstAssistantRecommendation}
         onViewPlace={focusAssistantPlace}
-        onRequestLogin={() => setAuthMode("login")}
+        onRequestLogin={() => requestAuthentication("login")}
         onCompanionNameChange={acceptCompanionName}
         notice={companionNotice}
         hasDiaryEntries={diaryEntries.length > 0}
@@ -1211,7 +1264,8 @@ function App() {
       <div className="memory-toolbar">
         <button type="button" className="memory-toolbar-open" onClick={() => {
           if (!currentUser) {
-            setAuthMode("login");
+            if (IS_STATIC_DEMO_MODE) showBackendUnavailable("Địa điểm cá nhân và nhật ký");
+            else requestAuthentication("login");
             return;
           }
           setMemoryPanelOpen((current) => !current);
@@ -1391,7 +1445,7 @@ function App() {
                     className={`search-result-favorite ${favoriteIds.has(place.id) ? "is-favorite" : ""}`}
                     onClick={() => toggleFavorite(place)}
                     aria-label={favoriteIds.has(place.id) ? `Bỏ yêu thích ${place.name}` : `Lưu ${place.name} vào yêu thích`}
-                    title={currentUser ? undefined : "Đăng nhập để lưu địa điểm này"}
+                    title={currentUser ? undefined : IS_STATIC_DEMO_MODE ? "Yêu thích cần backend" : "Đăng nhập để lưu địa điểm này"}
                   >
                     <Heart size={17} fill={favoriteIds.has(place.id) ? "currentColor" : "none"} />
                   </button>
@@ -1432,7 +1486,12 @@ function App() {
 
         {accountOpen && (
           <div className="account-menu">
-            {currentUser ? (
+            {IS_STATIC_DEMO_MODE ? (
+              <>
+                <div className="account-menu-title">Chế độ demo tĩnh</div>
+                <p>Đăng nhập và đăng ký chưa hoạt động vì website chưa kết nối backend.</p>
+              </>
+            ) : currentUser ? (
               <>
                 <div className="account-menu-title">Xin chào, {currentUser.display_name}!</div>
                 <p>@{currentUser.username}</p>
@@ -1456,8 +1515,7 @@ function App() {
                   type="button"
                   className="login-button"
                   onClick={() => {
-                    setAccountOpen(false);
-                    setAuthMode("login");
+                    requestAuthentication("login");
                   }}
                 >
                   Đăng nhập
@@ -1466,8 +1524,7 @@ function App() {
                   type="button"
                   className="register-button"
                   onClick={() => {
-                    setAccountOpen(false);
-                    setAuthMode("register");
+                    requestAuthentication("register");
                   }}
                 >
                   Tạo tài khoản
@@ -1480,7 +1537,7 @@ function App() {
 
       {accountError && <div className="account-notice" role="alert">{accountError}</div>}
 
-      {authMode && (
+      {authMode && !IS_STATIC_DEMO_MODE && (
         <Suspense fallback={null}>
           <AuthDialog
             mode={authMode}
@@ -1634,7 +1691,7 @@ function App() {
                 key={String(selectedPlace.id)}
                 placeId={selectedPlace.id}
                 currentUser={currentUser}
-                onRequestLogin={() => setAuthMode("login")}
+                onRequestLogin={() => requestAuthentication("login")}
               />
             </Suspense>
           </section>

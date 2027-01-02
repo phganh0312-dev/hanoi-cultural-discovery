@@ -5,6 +5,7 @@ import {
   deleteMyPlaceReview,
   getMyPlaceReview,
   getPlaceReviews,
+  IS_STATIC_DEMO_MODE,
   updateMyPlaceReview,
 } from '../services/api.js'
 import './PlaceReviews.css'
@@ -80,6 +81,8 @@ function PlaceReviews({ placeId, currentUser, onRequestLogin }) {
   }, [placeId])
 
   useEffect(() => {
+    if (IS_STATIC_DEMO_MODE) return undefined
+
     setPublicData(null)
     setMyReviewData(null)
     setPublicError(null)
@@ -224,6 +227,11 @@ function PlaceReviews({ placeId, currentUser, onRequestLogin }) {
         )}
       </div>
 
+      {IS_STATIC_DEMO_MODE ? (
+        <p className="place-reviews-notice" role="status">
+          Đánh giá chưa có trong dữ liệu mẫu. Cần kết nối backend để xem hoặc gửi đánh giá.
+        </p>
+      ) : <>
       {error && <p className="place-reviews-error" role="alert">{error}</p>}
 
       {currentUser ? (
@@ -316,6 +324,7 @@ function PlaceReviews({ placeId, currentUser, onRequestLogin }) {
           ))
         )}
       </div>
+      </>}
     </section>
   )
 }

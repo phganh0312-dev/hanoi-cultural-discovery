@@ -1,8 +1,26 @@
 import { normalizeAssistantResponse } from "../utils/assistantLogic.js";
+import {
+  DEMO_CATEGORIES,
+  DEMO_EVENTS,
+  DEMO_TAGS,
+  getDemoEventSchedules,
+  getDemoPlaceTags,
+  getDemoPlaces,
+} from "../data/demoCatalog.js";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
+const viteEnvironment = import.meta.env ?? {};
+const API_BASE_URL = (viteEnvironment.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
+export const IS_STATIC_DEMO_MODE = viteEnvironment.VITE_DEMO_MODE === "true";
+export const STATIC_DEMO_NOTICE = "Bản demo đang dùng danh mục mẫu tĩnh; đăng nhập, AI, yêu thích, đánh giá, nhật ký và quản trị cần backend.";
+
+export function createBackendUnavailableError(feature = "Tính năng này") {
+  const error = new Error(`${feature} chưa khả dụng vì bản demo GitHub Pages chưa kết nối backend.`);
+  error.kind = "backend-unavailable";
+  return error;
+}
 
 async function request(path, { signal, method = 'GET', body } = {}) {
+  if (IS_STATIC_DEMO_MODE) throw createBackendUnavailableError();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     signal,
@@ -30,6 +48,7 @@ async function request(path, { signal, method = 'GET', body } = {}) {
 }
 
 async function requestForm(path, { method = 'POST', body, signal } = {}) {
+  if (IS_STATIC_DEMO_MODE) throw createBackendUnavailableError();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     signal,
@@ -48,6 +67,7 @@ async function requestForm(path, { method = 'POST', body, signal } = {}) {
 }
 
 export async function getPlaces(filters = {}, options = {}) {
+  if (IS_STATIC_DEMO_MODE) return getDemoPlaces(filters);
   const query = new URLSearchParams()
   if (filters.keyword) query.set('keyword', filters.keyword)
   if (filters.categoryId) query.set('category_id', filters.categoryId)
@@ -62,21 +82,25 @@ export async function getPlaces(filters = {}, options = {}) {
 }
 
 export async function getCategories(options = {}) {
+  if (IS_STATIC_DEMO_MODE) return DEMO_CATEGORIES;
   const result = await request('/categories/', options)
   return result.data
 }
 
 export async function getTags(options = {}) {
+  if (IS_STATIC_DEMO_MODE) return DEMO_TAGS;
   const result = await request('/tags/', options)
   return result.data
 }
 
 export async function getPlaceTags(placeId, options = {}) {
+  if (IS_STATIC_DEMO_MODE) return getDemoPlaceTags(placeId);
   const result = await request(`/places/${encodeURIComponent(placeId)}/tags`, options)
   return result.data
 }
 
 export async function getEvents(options = {}) {
+  if (IS_STATIC_DEMO_MODE) return DEMO_EVENTS;
   const query = new URLSearchParams()
   if (options.limit != null) query.set('limit', String(options.limit))
   if (options.offset != null) query.set('offset', String(options.offset))
@@ -85,6 +109,7 @@ export async function getEvents(options = {}) {
 }
 
 export async function getEventSchedules(eventId, options = {}) {
+  if (IS_STATIC_DEMO_MODE) return getDemoEventSchedules(eventId);
   const result = await request(`/events/${encodeURIComponent(eventId)}/schedules`, options)
   return result.data
 }
@@ -185,6 +210,7 @@ export function logout() {
 }
 
 export async function uploadProfileAvatar(file) {
+  if (IS_STATIC_DEMO_MODE) throw createBackendUnavailableError("Tải ảnh đại diện");
   const formData = new FormData()
   formData.append('file', file)
   const response = await fetch(`${API_BASE_URL}/auth/me/avatar`, {

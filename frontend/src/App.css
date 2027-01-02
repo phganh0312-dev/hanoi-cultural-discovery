@@ -38,6 +38,31 @@
   background: var(--mint);
 }
 
+.demo-mode-banner {
+  position: absolute;
+  z-index: 1000;
+  top: 86px;
+  left: 20px;
+  display: grid;
+  gap: 3px;
+  width: min(560px, calc(100vw - 40px));
+  padding: 10px 13px;
+  border: 1px solid rgba(53, 107, 97, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 249, 234, 0.96);
+  box-shadow: var(--shadow);
+  color: var(--forest);
+  font-size: 11px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.demo-mode-banner strong {
+  color: var(--terracotta);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
 .leaflet-tile-pane {
   filter: saturate(1.18) contrast(1.04) brightness(1.01);
 }
@@ -1112,6 +1137,14 @@
 /* MÀN HÌNH NHỎ */
 
 @media (max-width: 600px) {
+  .demo-mode-banner {
+    top: 72px;
+    left: 10px;
+    width: calc(100vw - 20px);
+    padding: 8px 10px;
+    font-size: 10px;
+  }
+
   .search-panel {
     top: 12px;
     left: 10px;

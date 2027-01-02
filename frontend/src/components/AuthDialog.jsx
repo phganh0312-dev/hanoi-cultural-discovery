@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, LockKeyhole, MapPin, UserRound, X } from "lucide-react";
 import MintBlob from "./MintBlob.jsx";
-import { getCurrentUser } from "../services/api.js";
+import { getCurrentUser, IS_STATIC_DEMO_MODE } from "../services/api.js";
 import "./AuthDialog.css";
 
-const API_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
+const viteEnvironment = import.meta.env ?? {};
+const API_URL = (viteEnvironment.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
 function getResponseMessage(data) {
   if (typeof data?.detail === "string") return data.detail;
@@ -84,6 +85,10 @@ function AuthDialog({ mode, onClose, onModeChange, onAuthenticated }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setNotice(null);
+    if (IS_STATIC_DEMO_MODE) {
+      setErrors({ form: "Đăng nhập và đăng ký cần backend; bản demo tĩnh không tạo tài khoản giả." });
+      return;
+    }
     if (!validate()) return;
 
     setLoading(true);
