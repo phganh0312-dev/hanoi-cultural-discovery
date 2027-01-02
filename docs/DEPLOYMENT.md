@@ -18,7 +18,7 @@ Cấu hình frontend đã deploy thành công lên GitHub Pages từ branch `mai
 flowchart LR
     B[Trình duyệt] --> P[GitHub Pages: React + Vite]
     P --> D[Dữ liệu mẫu tĩnh từ seed_demo.sql]
-    B -. bản đồ và tile .-> O[OpenStreetMap France tile service]
+    B -. tile chính / dự phòng .-> O[OpenStreetMap France / Deutschland]
     P -. các chức năng cần API .-> N[Thông báo backend chưa kết nối]
 ```
 
@@ -64,7 +64,7 @@ Sau khi thay đổi được chủ project duyệt, push lên `main`. GitHub Act
 
 ## Giới hạn và hạng mục backend còn lại
 
-- Tile nền dùng raster style OSM France tại `*.tile.openstreetmap.fr/osmfr/`; cần Internet. Attribution OpenStreetMap France và OpenStreetMap contributors luôn hiển thị. Tile chứa dữ liệu OpenStreetMap; dịch vụ tile được vận hành best-effort và không có SLA.
+- Tile nền ưu tiên raster style OSM France tại `*.tile.openstreetmap.fr/osmfr/`. Nếu hai tile đầu bị lỗi tải, frontend tự chuyển sang `tile.openstreetmap.de`. Attribution của dịch vụ tile đang dùng luôn hiển thị. Cả hai tile source chứa dữ liệu OpenStreetMap; dịch vụ được vận hành best-effort và không có SLA. Style Deutschland có thể hiển thị tên địa danh bằng cả ngôn ngữ địa phương và tiếng Đức.
 - Dữ liệu địa điểm/sự kiện là mẫu tĩnh. Một số lịch sự kiện trong seed có ngày năm 2026 và có thể đã qua; không xem chúng là lịch hiện hành.
 - Chưa có ảnh địa điểm trong seed demo; placeholder là có chủ ý.
 - Không có endpoint backend hoặc health check online. `render.yaml` chỉ là cấu hình chuẩn bị, không chứng minh Render service đã được tạo.

@@ -462,6 +462,8 @@ function formatPrice(place) {
 }
 
 function App() {
+  const [usingMapTileFallback, setUsingMapTileFallback] = useState(false);
+  const mapTileErrorCountRef = useRef(0);
   const [places, setPlaces] = useState([]);
   const [categories, setCategories] = useState([]);
   const [tags, setTags] = useState([]);
@@ -1182,8 +1184,19 @@ function App() {
         className="main-map"
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.fr/">OpenStreetMap France</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
-          url="https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"
+          attribution={usingMapTileFallback
+            ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | <a href="https://www.openstreetmap.de/">OpenStreetMap Deutschland</a>'
+            : '&copy; <a href="https://www.openstreetmap.fr/">OpenStreetMap France</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}
+          url={usingMapTileFallback
+            ? "https://tile.openstreetmap.de/{z}/{x}/{y}.png"
+            : "https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"}
+          eventHandlers={{
+            tileerror: () => {
+              if (usingMapTileFallback) return;
+              mapTileErrorCountRef.current += 1;
+              if (mapTileErrorCountRef.current >= 2) setUsingMapTileFallback(true);
+            },
+          }}
         />
 
         <Polygon
